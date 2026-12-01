@@ -24,6 +24,7 @@ import hashlib
 import html
 import json
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -47,9 +48,19 @@ POPULAR_N = 10
 CLAUDE_TIMEOUT = 900
 LOCAL_TZ = timezone(timedelta(hours=8))  # 台北時間
 FETCH_STATES = [("GitHub", DATA_DIR / "github_state.json"), ("論壇", DATA_DIR / "forum_state.json")]
-# 多久自動更新一次（小時）。排程留到第 7 章，還沒做，所以先是 None：報告上寫「還沒有排程」。
-# 排程做好之後改成例如 24，報告會寫「下一次大約 X 月 X 日 X 點」。
-UPDATE_EVERY_HOURS = None
+# 排程（schedule.sh）的設定檔。設定檔在，報告寫「下一次大約 X 點」，間隔照設定檔裡的秒數；
+# 用 ./schedule.sh remove 拿掉之後，報告自動改寫「還沒有排程」。
+SCHEDULE_PLIST = Path.home() / "Library/LaunchAgents/com.aicourse.a-board-tracker.hourly.plist"
+
+
+def schedule_interval():
+    """排程多久跑一次（timedelta）。沒有排程回傳 None。"""
+    try:
+        with SCHEDULE_PLIST.open("rb") as f:
+            seconds = plistlib.load(f).get("StartInterval")
+    except (OSError, plistlib.InvalidFileException):
+        return None
+    return timedelta(seconds=seconds) if seconds else None
 
 # 白話的名稱：不出現 P1、tier、bug 這種詞。
 CATEGORY_LABEL = {
@@ -401,8 +412,9 @@ def update_info(now):
     if last_fetch:
         fetch_text += f"（{last_fetch.astimezone(LOCAL_TZ).strftime('%m/%d %H:%M')} 抓的）"
 
-    if UPDATE_EVERY_HOURS and last_fetch:
-        nxt = (last_fetch + timedelta(hours=UPDATE_EVERY_HOURS)).astimezone(LOCAL_TZ)
+    interval = schedule_interval()
+    if interval and last_fetch:
+        nxt = (last_fetch + interval).astimezone(LOCAL_TZ)
         next_text = f"大約 {nxt.strftime('%m/%d %H:%M')}"
     else:
         next_text = "還沒有排程，有人手動跑才會更新"
