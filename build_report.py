@@ -269,6 +269,20 @@ td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 [hidden]{display:none!important}
 footer{color:var(--muted);font-size:13px;padding:24px 0 40px}
 @media (max-width:640px){dl{grid-template-columns:1fr}dt{margin-top:6px}}
+/* 手機：表格太寬，每一列改成一張卡片。問題放最上面，其他欄位寫成「欄名：內容」。 */
+@media (max-width:640px){
+.wrap{padding:0 16px}
+.card{padding:14px}
+table.rt,.rt tbody,.rt tr,.rt td{display:block;width:100%}
+.rt thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.rt tr{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.rt td{border:0;padding:2px 0;text-align:left}
+.rt td.main{order:-1;font-size:15.5px;font-weight:600;margin-bottom:4px}
+.rt td[data-label]::before{content:attr(data-label) "：";color:var(--muted);font-size:13.5px}
+.rt td.n{white-space:normal}
+.filters{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.filters button,.only-urgent{flex:none;white-space:nowrap}
+}
 """
 
 
@@ -403,24 +417,24 @@ def build_html(rows, top, now, counts):
     product = [r for r in rows if r["tier"] != 4]
     popular = sorted(product, key=lambda r: (-r["people"], r["rank"]))[:POPULAR_N]
     trs = "".join(
-        f'<tr><td class="n">{i}</td><td><a href="#item-{r["id"]}">{e(r["summary"])}</a> {urgent_badge(r)}</td>'
-        f'<td class="n">{r["people"]} 人</td><td>{e(CATEGORY_LABEL[r["category"]])}</td></tr>'
+        f'<tr><td class="n" data-label="排名">{i}</td><td class="main"><a href="#item-{r["id"]}">{e(r["summary"])}</a> {urgent_badge(r)}</td>'
+        f'<td class="n" data-label="幾個人講">{r["people"]} 人</td><td data-label="類別">{e(CATEGORY_LABEL[r["category"]])}</td></tr>'
         for i, r in enumerate(popular, 1)
     )
     parts.append('<section id="popular"><h2>最多人講的問題</h2>'
                  '<p class="lead">重複的回報已經合併，人數是講到這個問題的不同人。給排下一版要先做什麼用。</p>'
-                 f'<table><thead><tr><th>#</th><th>問題</th><th>幾個人講</th><th>類別</th></tr></thead><tbody>{trs}</tbody></table></section>')
+                 f'<table class="rt"><thead><tr><th>#</th><th>問題</th><th>幾個人講</th><th>類別</th></tr></thead><tbody>{trs}</tbody></table></section>')
 
     # 3. 這週新進來的回報
     new_rows = sorted((r for r in product if r["is_new"]), key=lambda r: r["newest"], reverse=True)
     trs = "".join(
-        f'<tr><td class="n">{fmt_date(r["newest"])}</td><td><a href="#item-{r["id"]}">{e(r["summary"])}</a> {urgent_badge(r)}</td>'
-        f'<td>{e(CATEGORY_LABEL[r["category"]])}</td><td>{e(r["handling"])}</td></tr>'
+        f'<tr><td class="n" data-label="最新一則">{fmt_date(r["newest"])}</td><td class="main"><a href="#item-{r["id"]}">{e(r["summary"])}</a> {urgent_badge(r)}</td>'
+        f'<td data-label="類別">{e(CATEGORY_LABEL[r["category"]])}</td><td data-label="建議的處理方式">{e(r["handling"])}</td></tr>'
         for r in new_rows
     )
     parts.append('<section id="new"><h2>這週新進來的回報</h2>'
                  '<p class="lead">最近 7 天有新貼文的問題，最新的在上面。給客服先準備回覆。</p>'
-                 f'<table><thead><tr><th>最新一則</th><th>問題</th><th>類別</th><th>建議的處理方式</th></tr></thead>'
+                 f'<table class="rt"><thead><tr><th>最新一則</th><th>問題</th><th>類別</th><th>建議的處理方式</th></tr></thead>'
                  f'<tbody>{trs}</tbody></table></section>')
 
     # 4. 全部的清單，照類別分開
