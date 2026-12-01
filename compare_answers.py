@@ -70,8 +70,8 @@ def key_to_url(key):
     return None
 
 
-def main():
-    answer_file = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "answer-key.csv"
+def compare(answer_file):
+    """一則一則比，回傳每一則的結果，並產生網頁表格。check_classification.py 也用這個。"""
     answers = read_answers(answer_file)
     rows = load_json(CLASSIFIED_FILE)
     duplicates = load_json(DUPLICATES_FILE)
@@ -108,6 +108,12 @@ def main():
         results.append(res)
 
     write_html(results, answer_file)
+    return results
+
+
+def main():
+    answer_file = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "answer-key.csv"
+    results = compare(answer_file)
 
     compared = [r for r in results if r["tool"] is not None]
     hits = sum(r["match"] for r in compared)
