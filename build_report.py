@@ -46,6 +46,10 @@ URGENT_MIN_PEOPLE = 3  # 故障要幾個人以上回報才算「緊急」；資�
 POPULAR_N = 10
 CLAUDE_TIMEOUT = 900
 LOCAL_TZ = timezone(timedelta(hours=8))  # 台北時間
+FETCH_STATES = [("GitHub", DATA_DIR / "github_state.json"), ("論壇", DATA_DIR / "forum_state.json")]
+# 多久自動更新一次（小時）。排程留到第 7 章，還沒做，所以先是 None：報告上寫「還沒有排程」。
+# 排程做好之後改成例如 24，報告會寫「下一次大約 X 月 X 日 X 點」。
+UPDATE_EVERY_HOURS = None
 
 # 白話的名稱：不出現 P1、tier、bug 這種詞。
 CATEGORY_LABEL = {
@@ -220,6 +224,8 @@ header{background:var(--card);border-bottom:1px solid var(--line)}
 .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
 header .wrap{padding-top:22px;padding-bottom:18px}
 h1{margin:0;font-size:24px}
+.updated{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13.5px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin-bottom:12px}
+.updated b{color:var(--text);font-weight:600}
 .meta{color:var(--muted);font-size:14px;margin-top:4px}
 .stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .stat{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-size:14px}
@@ -379,17 +385,46 @@ def five_fields(r, now):
     return out
 
 
+def update_info(now):
+    """報告最上面那一行：最後更新、這次抓了幾則、下一次大概什麼時候。"""
+    fetched, last_runs, unknown = [], [], False
+    for label, path in FETCH_STATES:
+        state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        if state.get("last_run"):
+            last_runs.append(parse_time(state["last_run"]))
+        if "last_new" in state:
+            fetched.append(f"{label} {state['last_new']} 則")
+        else:
+            unknown = True  # 舊版的抓資料程式沒記這個數字
+    fetch_text = "、".join(fetched) if fetched and not unknown else "沒有紀錄"
+    last_fetch = max(last_runs) if last_runs else None
+    if last_fetch:
+        fetch_text += f"（{last_fetch.astimezone(LOCAL_TZ).strftime('%m/%d %H:%M')} 抓的）"
+
+    if UPDATE_EVERY_HOURS and last_fetch:
+        nxt = (last_fetch + timedelta(hours=UPDATE_EVERY_HOURS)).astimezone(LOCAL_TZ)
+        next_text = f"大約 {nxt.strftime('%m/%d %H:%M')}"
+    else:
+        next_text = "還沒有排程，有人手動跑才會更新"
+    return [
+        ("最後更新", now.astimezone(LOCAL_TZ).strftime("%Y/%m/%d %H:%M") + "（台北時間）"),
+        ("這次新抓到", fetch_text),
+        ("下一次更新", next_text),
+    ]
+
+
 def build_html(rows, top, now, counts):
     parts = []
-    gen = now.astimezone(LOCAL_TZ).strftime("%Y/%m/%d %H:%M")
+    updated = "".join(f'<span><b>{e(k)}：</b>{e(v)}</span>' for k, v in update_info(now))
     parts.append(f"""<!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>使用者回饋報告 {now.astimezone(LOCAL_TZ).strftime('%Y/%m/%d')}</title>
 <style>{CSS}</style></head><body>
 <header><div class="wrap">
+<div class="updated">{updated}</div>
 <h1>使用者回饋報告</h1>
-<div class="meta">產生時間：{gen}（台北時間）・來源：GitHub 和論壇・同一個問題的多則回報已經合成一筆</div>
+<div class="meta">來源：GitHub 和論壇・同一個問題的多則回報已經合成一筆</div>
 <div class="stats">
 <div class="stat urgent"><b>{counts['urgent']}</b>個緊急的故障</div>
 <div class="stat"><b>{counts['posts']}</b>則回報</div>

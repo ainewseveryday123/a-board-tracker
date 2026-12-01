@@ -160,6 +160,7 @@ def main():
     save_json(STATE_FILE, {
         "seen_urls": sorted(seen_urls),
         "last_run": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "last_new": len(all_new),  # 這次新抓幾則，報告最上面會顯示
     })
 
     print(f"repo：{OWNER}/{REPO}")
