@@ -3,3 +3,4 @@ data/
 answer-key.csv
 classification_baseline.json
 __pycache__/
+logs/

@@ -10,8 +10,7 @@
   是以前觸發寄信的，就當成同一個 bug。
 - 第一次跑（還沒有 data/alert_state.json）只記下現有的貼文，不寄。之後只看新貼文。
 
-寄件和收件用 .env 的 SMTP_HOST、SMTP_PORT、MAIL_USER、MAIL_APP_PASSWORD、MAIL_TO。
-不會印出 .env 的內容；錯誤訊息裡如果出現密碼會先遮掉。
+寄信用 mailer.py（設定在 .env）。
 
 用法：
   python3 alert_urgent.py              檢查並寄信
@@ -21,27 +20,23 @@
 
 import json
 import os
-import smtplib
-import ssl
 import sys
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
 from pathlib import Path
+import mailer
 import runlog
 
 ROOT = Path(__file__).resolve().parent
-ENV_FILE = ROOT / ".env"
 DATA_DIR = ROOT / "data"
 CLASSIFIED_FILE = DATA_DIR / "classified.json"
 FORUM_FILE = DATA_DIR / "forum_items.json"
 STATE_FILE = DATA_DIR / "alert_state.json"
 
-REPORT_URL = "https://ainewseveryday123.github.io/a-board-tracker/"
+REPORT_URL = mailer.REPORT_URL
 MIN_PEOPLE = 3
 WINDOW = timedelta(minutes=60)
 LOCAL_TZ = timezone(timedelta(hours=8))  # 台北時間
 SOURCE_LABEL = {"GitHub Issue": "GitHub", "GitHub Discussion": "GitHub 討論區", "論壇": "論壇"}
-MAIL_KEYS = ["SMTP_HOST", "SMTP_PORT", "MAIL_USER", "MAIL_APP_PASSWORD", "MAIL_TO"]
 
 
 def load_json(path, default=None):
@@ -62,47 +57,11 @@ def parse_time(s):
     return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
-def read_mail_settings():
-    """從 .env 讀寄信設定。只回傳值，不印出來。"""
-    if not ENV_FILE.exists():
-        sys.exit("找不到 .env，沒辦法寄信。")
-    values = {}
-    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
-        key, sep, value = line.strip().partition("=")
-        if sep and key in MAIL_KEYS:
-            values[key] = value.strip().strip('"').strip("'")
-    missing = [k for k in MAIL_KEYS if not values.get(k)]
-    if missing:
-        sys.exit(f".env 裡少了寄信設定（或是空的）：{'、'.join(missing)}")
-    if not values["SMTP_PORT"].isdigit():
-        sys.exit(".env 的 SMTP_PORT 應該是數字。")
-    return values
-
-
-def send_mails(settings, mails):
-    """用同一個連線寄出全部的信。失敗時把密碼從錯誤訊息裡遮掉。"""
-    host, port = settings["SMTP_HOST"], int(settings["SMTP_PORT"])
-    password = settings["MAIL_APP_PASSWORD"]
+def send_mails(mails):
     try:
-        context = ssl.create_default_context()
-        if port == 465:
-            server = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
-        else:
-            server = smtplib.SMTP(host, port, timeout=30)
-            server.starttls(context=context)
-        with server:
-            server.login(settings["MAIL_USER"], password)
-            for subject, body in mails:
-                msg = EmailMessage()
-                msg["Subject"] = subject
-                msg["From"] = settings["MAIL_USER"]
-                msg["To"] = settings["MAIL_TO"]
-                msg.set_content(body)
-                server.send_message(msg)
-    except smtplib.SMTPAuthenticationError:
-        sys.exit("寄信失敗：信箱或應用程式密碼不對（Gmail 要用「應用程式密碼」，不是登入密碼）。")
-    except (smtplib.SMTPException, OSError) as e:
-        sys.exit(f"寄信失敗：{type(e).__name__} {str(e).replace(password, '［已遮蔽］')[:300]}")
+        mailer.send(mails)
+    except mailer.MailError as e:
+        sys.exit(str(e))
 
 
 def person_of(post, authors):
@@ -154,8 +113,7 @@ def build_mail(row, people, window):
 def main():
     args = sys.argv[1:]
     if "--test-mail" in args:
-        settings = read_mail_settings()
-        send_mails(settings, [("【測試】a-board-tracker 緊急通知",
+        send_mails([("【測試】a-board-tracker 緊急通知",
                                f"這是測試信。收到代表寄信設定沒問題。\n\n報告：{REPORT_URL}")])
         print("測試信寄出了，請到收件匣確認。")
         return
@@ -201,7 +159,7 @@ def main():
         print(f"（--dry-run：{len(mails)} 封都沒寄，也沒記錄）")
         return
 
-    send_mails(read_mail_settings(), mails)
+    send_mails(mails)
     # 寄成功才記，失敗的話下次會再試。
     for (r, people, window), (subject, _) in zip(to_send, mails):
         state["sent"].append({"sent_at": now, "subject": subject, "people": people,

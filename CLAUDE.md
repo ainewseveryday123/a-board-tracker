@@ -47,9 +47,9 @@
 
 ## 每小時排程
 
-**排程在哪裡：**
-- 用 macOS 內建的 launchd，名稱是 `com.aicourse.a-board-tracker.hourly`。
-- 設定檔：`~/Library/LaunchAgents/com.aicourse.a-board-tracker.hourly.plist`（由 `schedule.sh` 產生，不在專案裡）。
+**排程在哪裡：** 用 macOS 內建的 launchd，一共兩個，設定檔由 `schedule.sh` 產生，放在 `~/Library/LaunchAgents/`（不在專案裡）：
+- `com.aicourse.a-board-tracker.hourly`：每小時跑整個流程。
+- `com.aicourse.a-board-tracker.stalecheck`：每 30 分鐘跑 `check_stale.py`，報告超過兩小時沒更新就寄信。
 - 每小時叫一次 `run_hourly.py`：抓 GitHub → 抓論壇 → 合併 → 分類 → 緊急通知（`alert_urgent.py`）→ 建議做法 → 產生報告 → 報告有變才推上 GitHub。任何一步失敗就停在那裡。
 - 只有電腦開著、使用者登入時才會跑；睡著時錯過的，醒來後補跑一次。
 
@@ -57,16 +57,20 @@
 
 | 要做什麼 | 指令 |
 |---|---|
-| 設定排程（裝好馬上跑一次） | `./schedule.sh install` |
+| 設定兩個排程（裝好馬上各跑一次） | `./schedule.sh install` |
+| 測試用：主流程改成每 120 秒一次 | `./schedule.sh install 120`（改回來：再跑一次 `./schedule.sh install`） |
 | 看排程在不在、最近有沒有成功 | `./schedule.sh status` |
 | 現在手動跑一次 | `./schedule.sh run` |
-| **停掉並整個移除** | `./schedule.sh remove` |
+| **停掉並整個移除（兩個都移除）** | `./schedule.sh remove` |
 
-移除後，報告上的「下一次更新」會自動改成「還沒有排程」。`data/` 裡的紀錄不會刪。
+移除後，報告上的「下一次更新」會自動改成「還沒有排程」。`data/` 和 `logs/` 裡的紀錄不會刪。
 
 **紀錄：**
+- `logs/run.log`：每跑完一次寫一行：時間、成功或失敗、抓到幾則（目前存著的總數）、新的幾則（這一輪新抓的）、有沒有寄緊急通知；失敗的話加上失敗在哪一步和原因。只留最近 30 天。`logs/` 不進版本。
 - `data/run.log`：每支程式成功或失敗。
-- `data/schedule.log`：每次排程的完整輸出。
+- `data/schedule.log`、`data/stalecheck.log`：兩個排程的完整輸出。
+- `data/schedule_state.json`：現在是不是在連續失敗、失敗通知寄了沒。
+- `data/stale_state.json`：報告過期的信寄過沒。
 - `data/alert_state.json`：哪些貼文已經寄過通知。刪掉它，下一次會重新記下現有的貼文，不寄。
 
 **緊急通知的規則（`alert_urgent.py`）：**
@@ -74,11 +78,19 @@
 - 同一筆裡，任何 60 分鐘內（看發文時間）有 3 個不同的人，就寄一封信到 `.env` 的 `MAIL_TO`。
 - 同一個 bug 只寄一次，永遠不再寄：那一筆裡只要有一則貼文寄過，就算同一個 bug。
 - 啟用前就有的貼文不會觸發通知。
-- 排程本身失敗不寄信，只寫進紀錄。
+
+**失敗通知（`run_hourly.py`）：**
+- 任何一步失敗就寄信，標題寫失敗在哪一步，內文附那一步最後幾行的錯誤訊息（金鑰會遮掉）。
+- 連續失敗只寄第一封；恢復正常時再寄一封「恢復正常了」，寫從什麼時候開始、連續失敗幾次。
+- 失敗信寄不出去（例如信箱設定壞了）時，下一輪再試，並在 `logs/run.log` 那一行註明。
+
+**報告過期通知（`check_stale.py`）：**
+- 報告（`data/report.html`）最後一次寫入超過兩小時就寄信。同一段過期只寄一封，報告更新後才重新計算。
+- 主流程正在跑、或電腦剛開機／睡醒不到 15 分鐘時，先不判斷，等下一次（避免每天早上一醒來就收到過期信）。
 
 **自動推送：**
 - 報告內容有變才存版本、推上 GitHub。比較時不算最上面「最後更新」那一條。
-- 排程只存、只推 `docs/index.html`。本機如果有手動存、還沒推的版本，排程就不推，在 `data/run.log` 留一行「失敗」，等人手動推。
+- 排程只存、只推 `docs/index.html`。本機如果有手動存、還沒推的版本，排程就不推，當成「推上網」這一步失敗（會寄失敗信），等人手動推。
 - 手動存版本後要記得推，不然排程的自動推送會一直卡住。
 
 ## 怎樣算做完
