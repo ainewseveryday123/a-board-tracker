@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 import compare_answers
+import runlog
 
 ROOT = Path(__file__).resolve().parent
 ANSWER_FILE = ROOT / "answer-key.csv"
@@ -128,4 +129,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    runlog.run(main)

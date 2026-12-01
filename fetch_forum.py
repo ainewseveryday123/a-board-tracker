@@ -18,6 +18,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+import runlog
 
 LISTING_URL = "https://ainewseveryday123.github.io/a-board-demo/r/aboard/new.json"
 # 貼文的 url 欄位是相對網址（例如 index.html#fo08），要接在論壇首頁後面才連得到。
@@ -73,6 +74,11 @@ def fetch_new(seen_urls):
         if page_no > 0:
             time.sleep(random.uniform(1, 2))
         data = get_page(after)
+        posts = [c for c in data["children"] if c.get("kind") == "t3"]
+        if page_no == 0 and not posts:
+            # 「沒有新的」是正常的（會碰到抓過的就停），但第一頁整頁 0 篇代表網站改版、
+            # 資料被清空或網址錯了。當成成功的話，報告會悄悄少掉整個論壇。
+            sys.exit("論壇回傳 0 篇貼文，可能是網站改版、資料被清空或網址錯了。這次不存檔，請檢查論壇。")
         hit_seen = False
         for child in data["children"]:
             if child.get("kind") != "t3":
@@ -122,4 +128,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    runlog.run(main)

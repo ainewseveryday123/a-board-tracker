@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+import runlog
 
 OWNER = "ainewseveryday123"
 REPO = "a-board-demo"
@@ -170,4 +171,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    runlog.run(main)

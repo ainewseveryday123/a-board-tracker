@@ -24,6 +24,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+import runlog
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
@@ -304,4 +305,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    runlog.run(main)
