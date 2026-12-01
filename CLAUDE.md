@@ -61,7 +61,11 @@
 | 測試用：主流程改成每 120 秒一次 | `./schedule.sh install 120`（改回來：再跑一次 `./schedule.sh install`） |
 | 看排程在不在、最近有沒有成功 | `./schedule.sh status` |
 | 現在手動跑一次 | `./schedule.sh run` |
+| 只停掉主流程（過期檢查照跑） | `./schedule.sh stop`（恢復：`./schedule.sh install`） |
+| 測試用：過期檢查改成「超過 5 分鐘就寄」、每 60 秒檢查 | `./schedule.sh stalecheck 5 60`（改回來：`./schedule.sh stalecheck`，預設 120 分鐘、每 1800 秒） |
 | **停掉並整個移除（兩個都移除）** | `./schedule.sh remove` |
+
+`./schedule.sh install` 會把兩個排程都設回正常值：主流程每小時、過期檢查 120 分鐘／每 30 分鐘。
 
 移除後，報告上的「下一次更新」會自動改成「還沒有排程」。`data/` 和 `logs/` 裡的紀錄不會刪。
 
@@ -87,6 +91,7 @@
 **報告過期通知（`check_stale.py`）：**
 - 報告（`data/report.html`）最後一次寫入超過兩小時就寄信。同一段過期只寄一封，報告更新後才重新計算。
 - 主流程正在跑、或電腦剛開機／睡醒不到 15 分鐘時，先不判斷，等下一次（避免每天早上一醒來就收到過期信）。
+- 排程的 PATH 很短（沒有終端機的設定），程式裡叫系統指令要用完整路徑，例如 `/usr/sbin/sysctl`。
 
 **自動推送：**
 - 報告內容有變才存版本、推上 GitHub。比較時不算最上面「最後更新」那一條。
