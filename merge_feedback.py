@@ -1,7 +1,8 @@
 """任務二（下半）：把 GitHub 和論壇的回饋合在一起、去掉重複、濾掉跟產品無關的。
 
 步驟：
-1. 同一個人貼兩次：論壇上同一個帳號、同樣標題的，留最早那則，其他刪掉（不用 AI）。
+1. 同一個人貼兩次：論壇上同一個帳號、標題和內容都一樣（或幾乎一樣）的，留最早那則，
+   其他刪掉（不用 AI）。標題只有符號的不判定。
 2. 其餘全部一次交給 Claude Code（claude -p），分成：
    - 合併組：同一個問題不同人講的合成一筆（中英文都算），
      拿不定的照樣留著，標「不確定」；
@@ -17,6 +18,7 @@
 用法：python3 merge_feedback.py [--force]
 """
 
+import difflib
 import hashlib
 import json
 import os
@@ -120,24 +122,50 @@ def normalize(text):
     return re.sub(r"[\W_]+", "", text).lower()
 
 
+SIMILAR_RATIO = 0.9  # 內容相似到這個程度才算同一篇
+
+
+def same_body(a, b):
+    """內容一樣、其中一篇包含另一篇（例如後一篇只多一句「不小心又按了一次」），或幾乎一樣。"""
+    a, b = normalize(a), normalize(b)
+    if a == b:
+        return True
+    if not a or not b:
+        return False
+    shorter, longer = sorted((a, b), key=len)
+    if shorter in longer:
+        return True
+    return difflib.SequenceMatcher(None, a, b).ratio() >= SIMILAR_RATIO
+
+
 def remove_same_person_duplicates(items):
-    """論壇上同一個帳號、同樣標題的貼文，留最早的。回傳 (留下的, 刪掉的紀錄)。"""
+    """論壇上同一個帳號重複貼的，留最早那則。回傳 (留下的, 刪掉的紀錄)。
+
+    三個條件都要符合才算重複，寧可漏刪也不要誤刪：
+    1. 同一個帳號；
+    2. 標題整理後一樣，而且不是空的（標題只有符號或表情符號時，整理後是空的，不判定）；
+    3. 內容一樣或幾乎一樣（只看標題的話，同一個人用「求救」這種標題問兩件事會被誤刪）。
+    """
     kept, removed = [], []
-    first_seen = {}
+    earlier = {}  # (帳號, 整理後的標題) → 之前留下的貼文
     for item in sorted(items, key=lambda it: it["created_at"]):
         if item["type"] != "forum":
             kept.append(item)
             continue
-        key = (item["author"], normalize(item["title"]))
-        if key in first_seen:
-            original = first_seen[key]
+        title = normalize(item["title"])
+        if not title:
+            kept.append(item)
+            continue
+        key = (item["author"], title)
+        original = next((o for o in earlier.get(key, []) if same_body(o["body"], item["body"])), None)
+        if original:
             removed.append({
                 "removed": {"id": item["id"], "title": item["title"], "url": item["url"], "created_at": item["created_at"]},
                 "kept": {"id": original["id"], "title": original["title"], "url": original["url"], "created_at": original["created_at"]},
-                "reason": f"同一個帳號 {item['author']} 貼了兩次一樣標題的文，留最早那則",
+                "reason": f"同一個帳號 {item['author']} 貼了兩次標題和內容都一樣的文，留最早那則",
             })
         else:
-            first_seen[key] = item
+            earlier.setdefault(key, []).append(item)
             kept.append(item)
     return kept, removed
 
